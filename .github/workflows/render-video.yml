@@ -1,0 +1,110 @@
+name: Render HyperFrames Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_whisper:
+        description: "Transcribe assets/source.mp4 with Whisper first?"
+        required: false
+        type: boolean
+        default: false
+      whisper_model:
+        description: "Whisper model size (tiny, base, small)"
+        required: false
+        type: choice
+        options: [tiny, base, small]
+        default: base
+      quality:
+        description: "Render quality"
+        required: false
+        type: choice
+        options: [draft, standard, high]
+        default: standard
+  push:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "assets/**"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install FFmpeg and Chromium dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg chromium-browser || sudo apt-get install -y --no-install-recommends ffmpeg chromium
+
+      - name: Optional Whisper transcription (word timestamps)
+        if: ${{ inputs.run_whisper == true }}
+        run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install faster-whisper
+          mkdir -p out
+          python3 - << 'EOF'
+          import json, os
+          from faster_whisper import WhisperModel
+
+          src = "assets/source.mp4" if os.path.exists("assets/source.mp4") else "assets/voiceover.mp3"
+          if not os.path.exists(src):
+              raise SystemExit("No media file found at assets/source.mp4 or assets/voiceover.mp3")
+
+          model_name = os.environ.get("WHISPER_MODEL", "base")
+          model = WhisperModel(model_name, device="cpu", compute_type="int8")
+          segments, info = model.transcribe(src, word_timestamps=True)
+
+          words = []
+          for seg in segments:
+              if seg.words:
+                  for w in seg.words:
+                      words.append({
+                          "word": w.word.strip(),
+                          "start": round(w.start, 2),
+                          "end": round(w.end, 2),
+                      })
+
+          with open("out/transcript-words.json", "w", encoding="utf-8") as f:
+              json.dump(words, f, indent=2, ensure_ascii=False)
+          print(f"Wrote {len(words)} words to out/transcript-words.json")
+          EOF
+        env:
+          WHISPER_MODEL: ${{ inputs.whisper_model || 'base' }}
+
+      - name: Run HyperFrames doctor & lint
+        run: |
+          npx --yes hyperframes doctor || true
+          npx --yes hyperframes lint
+
+      - name: Render MP4 with HyperFrames
+        run: |
+          mkdir -p out
+          QUALITY="${{ inputs.quality || 'standard' }}"
+          npx --yes hyperframes render --output out/raw.mp4 --quality "$QUALITY"
+
+      - name: Normalize audio loudness with FFmpeg
+        run: |
+          if ffprobe -v error -select_streams a -show_entries stream=codec_type -of csv=p=0 out/raw.mp4 | grep -q audio; then
+            ffmpeg -y -i out/raw.mp4 -c:v copy -af "loudnorm=I=-14:TP=-1.5:LRA=11" out/final.mp4
+          else
+            cp out/raw.mp4 out/final.mp4
+          fi
+
+      - name: Upload rendered MP4 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyperframes-render
+          path: |
+            out/final.mp4
+            out/transcript-words.json
+          if-no-files-found: warn
+          retention-days: 14
