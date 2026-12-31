@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
+  <title>9:16 Short-Form HyperFrames Starter</title>
+  <!-- Swap this CDN link for ./assets/gsap.min.js if rendering offline -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <style>
+    :root {
+      --canvas-w: 1080px;
+      --canvas-h: 1920px;
+      --bg-dark: #090b10;
+      --accent: #facc15;
+      --accent-ink: #0a0c10;
+      --text-main: #f8fafc;
+      --text-dim: rgba(248, 250, 252, 0.52);
+      --glass: rgba(12, 15, 22, 0.72);
+      --safe-top: 150px;
+      --safe-bottom: 340px;
+      --safe-side: 84px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: var(--canvas-w);
+      height: var(--canvas-h);
+      overflow: hidden;
+      background: var(--bg-dark);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text-main);
+    }
+
+    /* Root stage: fixed 9:16 canvas */
+    #root {
+      position: relative;
+      width: var(--canvas-w);
+      height: var(--canvas-h);
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #1d2438 0%, #090b10 68%);
+    }
+
+    /* Shared HyperFrames clip box */
+    .clip {
+      position: absolute;
+      inset: 0;
+    }
+
+    /* Background video layer (z-index: 1) */
+    #bg-video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+    }
+
+    /* Subtle dark vignette for caption legibility (z-index: 2) */
+    #vignette {
+      z-index: 2;
+      pointer-events: none;
+      background:
+        linear-gradient(180deg, rgba(9, 11, 16, 0.58) 0%, rgba(9, 11, 16, 0.08) 28%, rgba(9, 11, 16, 0.14) 60%, rgba(9, 11, 16, 0.84) 100%);
+    }
+
+    /* Top progress bar (z-index: 10) */
+    #progress-track {
+      position: absolute;
+      top: 72px;
+      left: var(--safe-side);
+      right: var(--safe-side);
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      overflow: hidden;
+      z-index: 10;
+    }
+
+    #progress-fill {
+      width: 100%;
+      height: 100%;
+      background: var(--accent);
+      transform-origin: left center;
+      transform: scaleX(0);
+    }
+
+    /* Opening hook card inside top safe zone (z-index: 20) */
+    #hook-card {
+      position: absolute;
+      top: var(--safe-top);
+      left: var(--safe-side);
+      right: var(--safe-side);
+      height: auto;
+      inset: auto;
+      padding: 28px 34px;
+      border-radius: 26px;
+      background: var(--glass);
+      border: 2px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(12px);
+      z-index: 20;
+    }
+
+    .hook-kicker {
+      display: inline-block;
+      font-size: 26px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 10px;
+    }
+
+    .hook-title {
+      font-size: 62px;
+      font-weight: 900;
+      line-height: 1.06;
+      letter-spacing: -0.025em;
+    }
+
+    /* Center visual placeholder (replace or remove when using real footage) */
+    #stage-hint {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 820px;
+      text-align: center;
+      z-index: 5;
+      opacity: 0.22;
+      pointer-events: none;
+    }
+
+    #stage-hint span {
+      display: block;
+      font-size: 30px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+
+    /* Word-by-word caption band inside bottom safe zone (z-index: 30) */
+    #caption-layer {
+      position: absolute;
+      left: var(--safe-side);
+      right: var(--safe-side);
+      bottom: var(--safe-bottom);
+      top: auto;
+      min-height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 30;
+    }
+
+    .caption-phrase {
+      position: absolute;
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 14px 18px;
+      text-align: center;
+      opacity: 0;
+    }
+
+    .word {
+      display: inline-block;
+      font-size: 74px;
+      font-weight: 900;
+      line-height: 1.12;
+      letter-spacing: -0.02em;
+      padding: 8px 18px;
+      border-radius: 18px;
+      color: var(--text-dim);
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.72);
+      transform-origin: center center;
+    }
+
+    /* End CTA pill (z-index: 35) */
+    #cta-pill {
+      position: absolute;
+      left: 50%;
+      bottom: 210px;
+      top: auto;
+      width: auto;
+      height: auto;
+      transform: translateX(-50%);
+      padding: 20px 42px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 38px;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+      z-index: 35;
+    }
+  </style>
+</head>
+<body>
+  <!--
+    HyperFrames Composition Root
+    Update data-duration to match your final clip/audio length in seconds.
+  -->
+  <div
+    id="root"
+    data-composition-id="short-9x16"
+    data-start="0"
+    data-width="1080"
+    data-height="1920"
+    data-duration="10"
+  >
+    <!--
+      1) Optional background video clip (uncomment when ./assets/source.mp4 exists):
+      <video
+        id="bg-video"
+        class="clip"
+        src="./assets/source.mp4"
+        data-start="0"
+        data-duration="10"
+        data-track-index="0"
+        muted
+        playsinline
+      ></video>
+
+      2) Optional voiceover / audio clip (uncomment when ./assets/voiceover.mp3 exists):
+      <audio
+        id="voiceover"
+        class="clip"
+        src="./assets/voiceover.mp3"
+        data-start="0"
+        data-duration="10"
+        data-track-index="1"
+      ></audio>
+    -->
+
+    <!-- Readability vignette -->
+    <div id="vignette" class="clip" data-start="0" data-duration="10" data-track-index="2"></div>
+
+    <!-- Placeholder label (remove once video is attached) -->
+    <div id="stage-hint" class="clip" data-start="0" data-duration="10" data-track-index="3">
+      <span>1080 × 1920 · 9:16 Stage</span>
+    </div>
+
+    <!-- Progress bar -->
+    <div id="progress-track" class="clip" data-start="0" data-duration="10" data-track-index="4">
+      <div id="progress-fill"></div>
+    </div>
+
+    <!-- Opening hook card -->
+    <div id="hook-card" class="clip" data-start="0" data-duration="2.6" data-track-index="5">
+      <span class="hook-kicker">Quick Workflow</span>
+      <div class="hook-title">HTML to MP4 in 3 steps</div>
+    </div>
+
+    <!-- Word-by-word caption stage (populated dynamically from WORDS below) -->
+    <div id="caption-layer" class="clip" data-start="0" data-duration="10" data-track-index="6"></div>
+
+    <!-- End CTA -->
+    <div id="cta-pill" class="clip" data-start="8.0" data-duration="2.0" data-track-index="7">
+      Save this template →
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Drop in word-level timestamps from Whisper JSON output:
+     * whisper output.wav --word_timestamps True --output_format json
+     */
+    const WORDS = [
+      { word: "Turn",      start: 0.20, end: 0.50 },
+      { word: "plain",     start: 0.50, end: 0.85 },
+      { word: "HTML",      start: 0.85, end: 1.35 },
+      { word: "into",      start: 1.35, end: 1.65 },
+      { word: "crisp",     start: 1.65, end: 2.05 },
+      { word: "vertical",  start: 2.05, end: 2.55 },
+      { word: "video.",    start: 2.55, end: 3.10 },
+
+      { word: "Whisper",   start: 3.30, end: 3.75 },
+      { word: "locks",     start: 3.75, end: 4.10 },
+      { word: "every",     start: 4.10, end: 4.45 },
+      { word: "word",      start: 4.45, end: 4.85 },
+      { word: "to",        start: 4.85, end: 5.05 },
+      { word: "exact",     start: 5.05, end: 5.50 },
+      { word: "timing.",   start: 5.50, end: 6.05 },
+
+      { word: "FFmpeg",    start: 6.25, end: 6.80 },
+      { word: "then",      start: 6.80, end: 7.10 },
+      { word: "encodes",   start: 7.10, end: 7.60 },
+      { word: "your",      start: 7.60, end: 7.90 },
+      { word: "final",     start: 7.90, end: 8.35 },
+      { word: "MP4.",      start: 8.35, end: 9.00 }
+    ];
+
+    const WORDS_PER_PHRASE = 4;
+    const COMPOSITION_ID = "short-9x16";
+    const TOTAL_DURATION = 10;
+
+    // Group words into short readable phrases
+    const phrases = [];
+    for (let i = 0; i < WORDS.length; i += WORDS_PER_PHRASE) {
+      const slice = WORDS.slice(i, i + WORDS_PER_PHRASE);
+      phrases.push({
+        words: slice,
+        start: slice[0].start,
+        end: slice[slice.length - 1].end
+      });
+    }
+
+    // Build caption DOM before registering GSAP timeline
+    const captionLayer = document.getElementById("caption-layer");
+    const phraseElements = phrases.map((phrase, pIdx) => {
+      const phraseEl = document.createElement("div");
+      phraseEl.className = "caption-phrase";
+      phraseEl.id = `phrase-${pIdx}`;
+
+      const wordEls = phrase.words.map((w, wIdx) => {
+        const span = document.createElement("span");
+        span.className = "word";
+        span.id = `word-${pIdx}-${wIdx}`;
+        span.textContent = w.word;
+        phraseEl.appendChild(span);
+        return { el: span, data: w };
+      });
+
+      captionLayer.appendChild(phraseEl);
+      return { el: phraseEl, phrase, wordEls };
+    });
+
+    // Single finite paused GSAP timeline (HyperFrames contract)
+    window.__timelines = window.__timelines || {};
+    const tl = gsap.timeline({ paused: true });
+
+    // Top progress bar across the full duration
+    tl.fromTo(
+      "#progress-fill",
+      { scaleX: 0 },
+      { scaleX: 1, duration: TOTAL_DURATION, ease: "none" },
+      0
+    );
+
+    // Hook card entrance & exit
+    tl.fromTo(
+      "#hook-card",
+      { y: -44, opacity: 0 },
+      { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" },
+      0.08
+    ).to(
+      "#hook-card",
+      { y: -24, opacity: 0, duration: 0.3, ease: "power2.in" },
+      2.25
+    );
+
+    // Word-by-word karaoke caption highlights
+    phraseElements.forEach(({ el: phraseEl, phrase, wordEls }) => {
+      const phraseOut = phrase.end + 0.12;
+
+      tl.fromTo(
+        phraseEl,
+        { opacity: 0, y: 26, scale: 0.96 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.16, ease: "power2.out" },
+        Math.max(0, phrase.start - 0.08)
+      );
+
+      wordEls.forEach(({ el: wordEl, data }) => {
+        const wordDur = Math.max(0.1, data.end - data.start);
+
+        // Active highlight pill
+        tl.to(
+          wordEl,
+          {
+            color: "#0a0c10",
+            backgroundColor: "#facc15",
+            scale: 1.07,
+            duration: 0.08,
+            ease: "power2.out"
+          },
+          data.start
+        );
+
+        // Settle to crisp white after spoken
+        tl.to(
+          wordEl,
+          {
+            color: "#f8fafc",
+            backgroundColor: "rgba(250, 204, 21, 0)",
+            scale: 1,
+            duration: 0.1,
+            ease: "power1.out"
+          },
+          data.start + wordDur
+        );
+      });
+
+      tl.to(
+        phraseEl,
+        { opacity: 0, y: -14, duration: 0.14, ease: "power2.in" },
+        phraseOut
+      );
+    });
+
+    // End CTA entrance
+    tl.fromTo(
+      "#cta-pill",
+      { y: 36, opacity: 0, scale: 0.92 },
+      { y: 0, opacity: 1, scale: 1, duration: 0.38, ease: "back.out(1.6)" },
+      8.05
+    );
+
+    // Register synchronously AFTER all tweens are added
+    window.__timelines[COMPOSITION_ID] = tl;
+  </script>
+</body>
+</html>
